@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="10 m Predictor">
+<title>10 m Open-Now Predictor (attic antenna)</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1f2937; --mute:#6b7280; --line:#e5e7eb;
+          --open:#16a34a; --poss:#84cc16; --marg:#f59e0b; --none:#d1d5db; --accent:#2563eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:16px 20px 6px; }
+  h1 { margin:0; font-size:20px; }
+  .sub { color:var(--mute); font-size:12.5px; margin-top:2px; }
+  main { padding:10px 20px 30px; max-width:1100px; margin:0 auto; display:grid; gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card h2 { margin:0 0 8px; font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); }
+  .controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; align-items:end; }
+  label { display:block; font-size:12px; color:var(--mute); margin-bottom:2px; }
+  input, select, button { width:100%; padding:7px 8px; font:inherit; border:1px solid #cbd5e1; border-radius:6px; background:#fff; }
+  button { background:var(--accent); color:#fff; border-color:var(--accent); cursor:pointer; font-weight:600; }
+  button:disabled { opacity:.6; cursor:wait; }
+  .row { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-top:8px; font-size:12.5px; color:var(--mute); }
+  .row label { display:inline; margin:0 4px 0 0; }
+  .row input[type=checkbox] { width:auto; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .stat { border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .stat .k { font-size:11.5px; color:var(--mute); }
+  .stat .v { font-size:20px; font-weight:700; }
+  .stat .n { font-size:11.5px; color:var(--mute); }
+  .verdict { font-size:16px; font-weight:600; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; font-weight:700; color:#fff; }
+  .p-open { background:var(--open); } .p-poss { background:var(--poss); color:#1a2e05; }
+  .p-marg { background:var(--marg); } .p-none { background:#9ca3af; }
+  .two { display:grid; grid-template-columns:minmax(300px,420px) minmax(0,1fr); gap:14px; align-items:start; }
+  @media (max-width:820px) { .two { grid-template-columns:minmax(0,1fr); } }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; }
+  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--mute); font-weight:600; }
+  td.num, th.num { text-align:right; }
+  .scroll { overflow-x:auto; }
+  .msg { padding:8px 10px; border-radius:6px; background:#fef3c7; color:#78350f; font-size:12.5px; margin-top:8px; }
+  .err { background:#fee2e2; color:#7f1d1d; }
+  .small { font-size:12px; color:var(--mute); }
+  ul.notes { margin:6px 0 0 18px; padding:0; font-size:12.5px; color:var(--mute); }
+  svg text { font-family:inherit; }
+  html { -webkit-text-size-adjust:100%; }
+  #compass { max-width:380px; display:block; margin:0 auto; }
+  main > *, .card, .controls > div, .stat, .two > * { min-width:0; }
+  button { min-height:42px; }
+  @media (max-width:600px) {
+    body { font-size:15px; }
+    header { padding:12px 12px 4px; }
+    h1 { font-size:18px; }
+    main { padding:8px 10px 24px; gap:10px; }
+    .card { padding:12px; }
+    .controls { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
+    .controls .full { grid-column:1 / -1; }
+    .controls .full label { display:none; }
+    input, select, button { font-size:16px; padding:10px; }   /* 16px stops iOS zooming into fields */
+    .stats { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+    .stat .v { font-size:18px; }
+    .verdict { font-size:15px; }
+    table { font-size:12px; }
+    th, td { padding:5px 4px; }
+    .row { gap:8px; }
+    .row input[type=checkbox] { width:18px; height:18px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>10 m &ldquo;Is it open now?&rdquo; Predictor</h1>
+  <div class="sub">Live solar data from NOAA SWPC plus recent 28 MHz WSPR spots from wspr.live, adjusted for your power and antenna.</div>
+</header>
+<main>
+
+<section class="card">
+  <h2>Your station</h2>
+  <div class="controls">
+    <div><label for="grid">Grid square (4 or 6 chars)</label><input id="grid" placeholder="e.g. EN34" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+    <div><label for="radius" id="lblRadius">Local area radius (mi)</label><input id="radius" type="number" min="25" max="1500" step="25" value="250"></div>
+    <div><label for="minkm" id="lblMin">Ignore paths shorter than (mi)</label><input id="minkm" type="number" min="0" max="2000" step="25" value="300"></div>
+    <div><label for="win">Look-back window</label>
+      <select id="win"><option value="30">30 min</option><option value="60" selected>60 min</option><option value="120">2 hours</option><option value="240">4 hours</option></select></div>
+    <div><label for="units">Distance units</label><select id="units"><option value="mi" selected>Miles</option><option value="km">Kilometers</option></select></div>
+    <div><label for="pwr">Your power (W)</label><input id="pwr" type="number" min="1" max="1500" value="100"></div>
+    <div><label for="ant">Antenna (peak gain)</label>
+      <select id="ant">
+        <option value="-4" data-pattern="1" selected>Attic dipole (about -4 dBi)</option>
+        <option value="-8" data-pattern="1">Poor attic dipole (metal roof, foil) (-8 dBi)</option>
+        <option value="3" data-pattern="1">Outdoor dipole (+3 dBi)</option>
+        <option value="1" data-pattern="0">Attic Moxon/beam (+1 dBi, not modeled)</option>
+        <option value="0" data-pattern="0">Outdoor vertical (0 dBi, omni)</option>
+      </select></div>
+    <div><label for="heading">Dipole wire runs</label>
+      <select id="heading">
+        <option value="0" selected>North-South (best E and W)</option>
+        <option value="45">NE-SW (best SE and NW)</option>
+        <option value="90">East-West (best N and S)</option>
+        <option value="135">NW-SE (best NE and SW)</option>
+      </select></div>
+    <div><label for="farpwr">Typical far-station power (W)</label><input id="farpwr" type="number" min="1" max="1500" value="100"></div>
+    <div class="full"><label>&nbsp;</label><button id="go">Check 10 m now</button></div>
+  </div>
+  <div class="row">
+    <span><input type="checkbox" id="auto"><label for="auto">Auto-refresh every 5 min</label></span>
+    <span id="stamp"></span>
+  </div>
+  <div id="notice"></div>
+</section>
+
+<section class="card">
+  <h2>Conditions</h2>
+  <div class="stats" id="solar"><div class="small">Enter a grid square and press Check.</div></div>
+</section>
+
+<section class="card">
+  <h2>Verdict</h2>
+  <div id="verdict" class="verdict">&ndash;</div>
+  <div id="verdict2" class="small"></div>
+</section>
+
+<section class="two">
+  <div class="card">
+    <h2>Direction map</h2>
+    <svg id="compass" viewBox="-170 -170 340 340" width="100%" role="img" aria-label="Compass of 10 m openings"></svg>
+    <div class="small" style="margin-top:6px">
+      <span class="pill p-open">Open</span> <span class="pill p-poss">Possible</span>
+      <span class="pill p-marg">Marginal</span> <span class="pill p-none">No data</span> <span class="small">&middot;&middot;&middot; dotted line = dipole wire</span>
+    </div>
+  </div>
+  <div class="card">
+    <h2>By direction</h2>
+    <div class="scroll"><table id="sectors"></table></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Best individual paths</h2>
+  <div class="scroll"><table id="paths"></table></div>
+</section>
+
+<section class="card">
+  <h2>How to read this</h2>
+  <ul class="notes">
+    <li>Spots come from WSPR beacons on 28.126 MHz. Each spot gives the signal-to-noise ratio (SNR, in a 2500 Hz reference bandwidth) seen on a real path today.</li>
+    <li>&ldquo;Hear them&rdquo; = a far station was heard by a WSPR receiver near you. &ldquo;They hear you&rdquo; = a WSPR transmitter near you was heard far away. Either shows the path is open.</li>
+    <li>The tool shifts each spot's SNR for your power and antenna: spot SNR + power difference + (your antenna gain &minus; an assumed 0 dBi WSPR station). It is an estimate, not a guarantee.</li>
+    <li>A horizontal dipole is strongest broadside (at right angles to the wire) and weakest off its ends. The estimate applies this pattern (assuming a 15&deg; takeoff angle, with a &minus;15 dB floor for attic scattering). Beams and verticals are not pattern-modeled.</li>
+    <li>Workable thresholds (estimated SNR): FT8 &ge; &minus;18 dB, CW &ge; &minus;8 dB, SSB &ge; +5 dB. Attic noise is usually higher than an outdoor site, so SSB especially may be optimistic.</li>
+    <li>The &ldquo;Local WSPR stations&rdquo; card counts distinct 28 MHz WSPR stations inside your radius during the window. Listening stations drive &ldquo;hear them&rdquo;, transmitting ones drive &ldquo;they hear you&rdquo;. Few stations means thin data, so widen the radius or window.</li>
+    <li><b>No data does not mean closed.</b> It can mean no WSPR stations are running near you. Widen the radius or lengthen the window.</li>
+    <li>Sporadic-E openings can appear and vanish within minutes; re-check often.</li>
+    <li>Privacy: only a rough lat/lon bounding box around your grid is sent to wspr.live, and your settings are saved only in this browser.</li>
+  </ul>
+</section>
+
+</main>
+
+<script>
+// ===CORE===
+const DEG = Math.PI / 180;
+const SECTORS = ["N","NE","E","SE","S","SW","W","NW"];
+const THR = { ft8: -18, cw: -8, ssb: 5 };
+
+function gridToLatLon(g) {
+  g = (g || "").trim();
+  if (!/^[A-Ra-r]{2}[0-9]{2}([A-Xa-x]{2})?$/.test(g)) return null;
+  g = g.toUpperCase();
+  let lon = (g.charCodeAt(0) - 65) * 20 - 180 + parseInt(g[2], 10) * 2;
+  let lat = (g.charCodeAt(1) - 65) * 10 - 90 + parseInt(g[3], 10);
+  if (g.length === 6) { lon += (g.charCodeAt(4) - 65) * (2 / 24) + 1 / 24; lat += (g.charCodeAt(5) - 65) * (1 / 24) + 1 / 48; }
+  else { lon += 1; lat += 0.5; }
+  return { lat, lon };
+}
+function distKm(a, b) {
+  const dLat = (b.lat - a.lat) * DEG, dLon = (b.lon - a.lon) * DEG;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * DEG) * Math.cos(b.lat * DEG) * Math.sin(dLon / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function bearing(a, b) {
+  const y = Math.sin((b.lon - a.lon) * DEG) * Math.cos(b.lat * DEG);
+  const x = Math.cos(a.lat * DEG) * Math.sin(b.lat * DEG) - Math.sin(a.lat * DEG) * Math.cos(b.lat * DEG) * Math.cos((b.lon - a.lon) * DEG);
+  return (Math.atan2(y, x) / DEG + 360) % 360;
+}
+function sectorIndex(brg) { return Math.floor(((brg + 22.5) % 360) / 45); }
+function dbm(watts) { return 10 * Math.log10(watts * 1000); }
+// Horizontal half-wave dipole: gain relative to broadside (dB) toward a given compass bearing.
+// heading = compass direction the wire runs (0 = N-S). elDeg = assumed takeoff angle. Floor models attic scattering.
+function dipolePatternDb(brg, heading, elDeg = 15, floorDb = -15) {
+  const cosA = Math.cos(elDeg * DEG) * Math.cos((brg - heading) * DEG);
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  const f = sinA < 1e-6 ? 0 : Math.abs(Math.cos((Math.PI / 2) * cosA) / sinA);
+  return Math.max(floorDb, 20 * Math.log10(Math.max(f, 1e-6)));
+}
+
+function buildQuery(me, radiusKm, minKm, winMin) {
+  const dLat = radiusKm / 111;
+  const dLon = radiusKm / (111 * Math.max(0.2, Math.cos(me.lat * DEG)));
+  const a = (me.lat - dLat).toFixed(3), b = (me.lat + dLat).toFixed(3);
+  const c = (me.lon - dLon).toFixed(3), d = (me.lon + dLon).toFixed(3);
+  return "SELECT time, tx_sign, tx_lat, tx_lon, rx_sign, rx_lat, rx_lon, distance, snr, power " +
+    "FROM wspr.rx WHERE band=28 AND time > now() - INTERVAL " + (parseInt(winMin, 10) || 60) + " MINUTE " +
+    "AND ((tx_lat BETWEEN " + a + " AND " + b + " AND tx_lon BETWEEN " + c + " AND " + d + ") " +
+    "OR (rx_lat BETWEEN " + a + " AND " + b + " AND rx_lon BETWEEN " + c + " AND " + d + ")) " +
+    "AND distance >= " + (parseInt(minKm, 10) || 0) + " ORDER BY time DESC LIMIT 20000 FORMAT JSONCompact";
+}
+
+// Distinct 28 MHz WSPR stations active near you (any path length), for the coverage readout.
+function buildLocalQuery(me, radiusKm, winMin) {
+  const dLat = radiusKm / 111;
+  const dLon = radiusKm / (111 * Math.max(0.2, Math.cos(me.lat * DEG)));
+  const a = (me.lat - dLat).toFixed(3), b = (me.lat + dLat).toFixed(3);
+  const c = (me.lon - dLon).toFixed(3), d = (me.lon + dLon).toFixed(3);
+  const w = (parseInt(winMin, 10) || 60);
+  const part = (role, sign, lat, lon) => "SELECT '" + role + "' AS r, " + sign + " AS s, any(" + lat + ") AS la, any(" + lon + ") AS lo " +
+    "FROM wspr.rx WHERE band=28 AND time > now() - INTERVAL " + w + " MINUTE AND " + lat + " BETWEEN " + a + " AND " + b +
+    " AND " + lon + " BETWEEN " + c + " AND " + d + " GROUP BY " + sign;
+  return part("t", "tx_sign", "tx_lat", "tx_lon") + " UNION ALL " + part("r", "rx_sign", "rx_lat", "rx_lon") + " FORMAT JSONCompact";
+}
+// rows: [role('t'|'r'), sign, lat, lon] -> counts of stations truly within the radius
+function summarizeLocal(rows, me, radiusKm) {
+  const tx = new Set(), rx = new Set();
+  for (const [role, sign, la, lo] of rows) {
+    if (distKm(me, { lat: la, lon: lo }) > radiusKm) continue;
+    (role === "t" ? tx : rx).add(String(sign).split("/")[0].replace(/-\d+$/, ""));   // merge /1 and -1 variants of one call
+  }
+  const all = new Set([...tx, ...rx]);
+  return { tx: tx.size, rx: rx.size, total: all.size };
+}
+function coverageRating(local) {
+  if (local.rx >= 5) return ["Good coverage", "p-open"];
+  if (local.rx >= 2) return ["Fair coverage", "p-poss"];
+  if (local.rx === 1 || local.tx > 0) return ["Thin coverage", "p-marg"];
+  return ["No local stations", "p-none"];
+}
+
+// rows: [time, tx_sign, tx_lat, tx_lon, rx_sign, rx_lat, rx_lon, distance, snr, power]
+function analyze(rows, me, opts) {
+  const myPwr = dbm(opts.pwr), farPwr = dbm(opts.farPwr), gain = opts.gain;
+  const best = new Map();           // key: dir|farcall -> record
+  const localStations = new Set();
+  let used = 0;
+  for (const r of rows) {
+    const [time, txS, txLa, txLo, rxS, rxLa, rxLo, , snr, pwr] = r;
+    const tx = { lat: txLa, lon: txLo }, rx = { lat: rxLa, lon: rxLo };
+    const txNear = distKm(me, tx) <= opts.radius, rxNear = distKm(me, rx) <= opts.radius;
+    if (txNear === rxNear) continue;                 // both local or neither: not a path to/from you
+    let dir, far, farCall;
+    if (txNear) { dir = "out"; far = rx; farCall = rxS; localStations.add(txS); }
+    else        { dir = "in";  far = tx; farCall = txS; localStations.add(rxS); }
+    const dist = distKm(me, far);
+    if (dist < opts.minKm) continue;
+    used++;
+    const brg = bearing(me, far);
+    const pat = opts.pattern ? dipolePatternDb(brg, opts.heading) : 0;
+    const est = (dir === "out"
+      ? snr + (myPwr - pwr) + gain
+      : snr + (farPwr - pwr) + gain) + pat;
+    const key = dir + "|" + farCall;
+    const prev = best.get(key);
+    if (!prev || est > prev.est) {
+      best.set(key, { dir, call: farCall, dist, brg, sector: sectorIndex(brg), spotSnr: snr, est,
+                      t: new Date(String(time).replace(" ", "T") + "Z") });
+    }
+  }
+  const sectors = SECTORS.map((name) => ({ name, hearThem: 0, hearYou: 0, stations: new Set(), good: new Set(), bestEst: -999, bestDist: 0, ssb: false, cw: false }));
+  for (const rec of best.values()) {
+    const s = sectors[rec.sector];
+    s.stations.add(rec.call);
+    if (rec.dir === "in") s.hearThem++; else s.hearYou++;
+    if (rec.est >= THR.ft8) s.good.add(rec.call);
+    if (rec.est >= THR.cw) s.cw = true;
+    if (rec.est >= THR.ssb) s.ssb = true;
+    if (rec.est > s.bestEst) { s.bestEst = rec.est; s.bestDist = rec.dist; }
+  }
+  for (const s of sectors) {
+    const n = s.stations.size, g = s.good.size;
+    s.rating = n === 0 ? "none" : g >= 3 ? "open" : g >= 1 ? "poss" : "marg";
+  }
+  const paths = Array.from(best.values()).sort((a, b) => b.est - a.est);
+  return { sectors, paths, usedSpots: used, localCount: localStations.size };
+}
+
+function solarElevation(me, date) {
+  const rad = DEG, d = date.getTime() / 86400000 + 2440587.5 - 2451545.0;
+  const g = (357.529 + 0.98560028 * d) % 360;
+  const q = (280.459 + 0.98564736 * d) % 360;
+  const L = q + 1.915 * Math.sin(g * rad) + 0.020 * Math.sin(2 * g * rad);
+  const e = 23.439 - 0.00000036 * d;
+  const dec = Math.asin(Math.sin(e * rad) * Math.sin(L * rad));
+  const ra = Math.atan2(Math.cos(e * rad) * Math.sin(L * rad), Math.cos(L * rad)) / rad;
+  const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+  const lst = (gmst * 15 + me.lon) % 360;
+  const ha = (lst - ((ra + 360) % 360)) * rad;
+  const lat = me.lat * rad;
+  return Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha)) / rad;
+}
+function fluxRating(f) { return f >= 150 ? ["Excellent", "p-open"] : f >= 120 ? ["Good", "p-open"] : f >= 100 ? ["Fair", "p-poss"] : f >= 80 ? ["Marginal", "p-marg"] : ["Poor", "p-none"]; }
+function kpRating(k) { return k >= 5 ? ["Storm: HF degraded", "p-marg"] : k >= 4 ? ["Unsettled", "p-poss"] : ["Quiet", "p-open"]; }
+// ===END CORE===
+
+const $ = (id) => document.getElementById(id);
+const KEYS = ["grid", "radius", "minkm", "win", "pwr", "ant", "farpwr", "heading", "units"];
+const KM_PER_MI = 1.609344;                       // all internal math is in km; units only affect input and display
+const unit = () => $("units").value;
+const toKm = (v) => (unit() === "mi" ? v * KM_PER_MI : v);
+const fmtD = (km) => Math.round(unit() === "mi" ? km / KM_PER_MI : km);
+const COLORS = { open: "#16a34a", poss: "#84cc16", marg: "#f59e0b", none: "#e5e7eb" };
+const LABELS = { open: "Open", poss: "Possible", marg: "Marginal", none: "No data" };
+
+function saveSettings() {
+  const keys = KEYS;
+  const o = {}; keys.forEach((k) => (o[k] = $(k).value)); o.auto = $("auto").checked;
+  try { localStorage.setItem("tm_settings", JSON.stringify(o)); } catch (e) { /* ignore */ }
+}
+function loadSettings() {
+  try {
+    const o = JSON.parse(localStorage.getItem("tm_settings") || "null"); if (!o) return;
+    KEYS.forEach((k) => { if (o[k] !== undefined) $(k).value = o[k]; });
+    if (o.units === undefined) $("units").value = "km";   // settings saved before the units option were in km
+    $("auto").checked = !!o.auto;
+  } catch (e) { /* ignore */ }
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function ago(d) { const m = Math.round((Date.now() - d.getTime()) / 60000); return m < 1 ? "now" : m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " m"; }
+function notice(msg, isErr) { $("notice").innerHTML = msg ? '<div class="msg' + (isErr ? " err" : "") + '">' + esc(msg) + "</div>" : ""; }
+
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(url.split("/")[2] + " returned HTTP " + r.status);
+  return r.json();
+}
+
+async function loadSolar(me) {
+  const box = $("solar");
+  let flux = null, kp = null, errs = [];
+  try { const j = await getJSON("https://services.swpc.noaa.gov/products/summary/10cm-flux.json"); flux = Number(Array.isArray(j) ? j[0].flux : j.Flux); } catch (e) { errs.push("flux: " + e.message); }
+  try { const j = await getJSON("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"); const last = j[j.length - 1]; kp = Number(Array.isArray(last) ? last[1] : last.Kp); } catch (e) { errs.push("Kp: " + e.message); }
+  const elev = solarElevation(me, new Date());
+  const cards = [];
+  if (flux !== null && !isNaN(flux)) { const [t, c] = fluxRating(flux); cards.push(["Solar flux (F10.7)", flux, '<span class="pill ' + c + '">' + t + " for 10 m</span>"]); }
+  else cards.push(["Solar flux (F10.7)", "n/a", "unavailable"]);
+  if (kp !== null && !isNaN(kp)) { const [t, c] = kpRating(kp); cards.push(["Planetary Kp", kp.toFixed(1), '<span class="pill ' + c + '">' + t + "</span>"]); }
+  else cards.push(["Planetary Kp", "n/a", "unavailable"]);
+  const day = elev > 5 ? "Daylight" : elev > -6 ? "Twilight" : "Night";
+  cards.push(["Sun at your location", elev.toFixed(0) + "°", day + (elev <= -6 ? " (10 m usually closed)" : "")]);
+  box.innerHTML = cards.map((c) => '<div class="stat"><div class="k">' + c[0] + '</div><div class="v">' + c[1] + '</div><div class="n">' + c[2] + "</div></div>").join("");
+  return { flux, kp, elev, errs };
+}
+
+function wedge(i) {
+  const r0 = 28, r1 = 150, a0 = (i * 45 - 22.5 - 90) * DEG, a1 = (i * 45 + 22.5 - 90) * DEG;
+  const p = (r, a) => (r * Math.cos(a)).toFixed(1) + "," + (r * Math.sin(a)).toFixed(1);
+  return "M" + p(r0, a0) + " L" + p(r1, a0) + " A" + r1 + "," + r1 + " 0 0 1 " + p(r1, a1) + " L" + p(r0, a1) + " A" + r0 + "," + r0 + " 0 0 0 " + p(r0, a0) + " Z";
+}
+function drawCompass(sectors, opts) {
+  let s = "";
+  sectors.forEach((sec, i) => {
+    s += '<path d="' + wedge(i) + '" fill="' + COLORS[sec.rating] + '" stroke="#fff" stroke-width="2"/>';
+    const a = (i * 45 - 90) * DEG, rl = 91;
+    const x = rl * Math.cos(a), y = rl * Math.sin(a);
+    const dark = sec.rating === "open" || sec.rating === "marg";
+    s += '<text x="' + x.toFixed(1) + '" y="' + (y - 2).toFixed(1) + '" text-anchor="middle" font-size="15" font-weight="700" fill="' + (dark ? "#fff" : "#1f2937") + '">' + sec.name + "</text>";
+    s += '<text x="' + x.toFixed(1) + '" y="' + (y + 14).toFixed(1) + '" text-anchor="middle" font-size="11" fill="' + (dark ? "#fff" : "#4b5563") + '">' + (sec.stations.size ? sec.stations.size + " stn" : "–") + "</text>";
+  });
+  if (opts && opts.pattern) {
+    const a = (opts.heading - 90) * DEG, R = 158;
+    const x = R * Math.cos(a), y = R * Math.sin(a);
+    s += '<line x1="' + (-x).toFixed(1) + '" y1="' + (-y).toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="#111827" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 8" opacity=".75"/>';
+  }
+  s += '<circle r="26" fill="#1f2937"/><text y="4" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">YOU</text>';
+  $("compass").innerHTML = s;
+}
+
+function render(res, solar, opts, local) {
+  const open = res.sectors.filter((s) => s.rating === "open");
+  const poss = res.sectors.filter((s) => s.rating === "poss");
+  const v = $("verdict"), v2 = $("verdict2");
+  const [covText, covCls] = coverageRating(local);
+  $("solar").insertAdjacentHTML("beforeend",
+    '<div class="stat"><div class="k">Local WSPR stations on 10 m (within ' + fmtD(opts.radius) + ' ' + unit() + ')</div><div class="v">' + local.total +
+    '</div><div class="n">' + local.rx + " listening, " + local.tx + " transmitting &middot; " +
+    '<span class="pill ' + covCls + '">' + covText + "</span></div></div>");
+  if (res.usedSpots === 0) {
+    v.innerHTML = '<span class="pill p-none">No data</span> No usable 10 m WSPR paths to or from your area in this window.';
+    v2.textContent = local.total === 0
+      ? "No WSPR stations within " + fmtD(opts.radius) + " " + unit() + " reported on 28 MHz. Widen the radius or window; this does not mean the band is closed."
+      : local.total + " local WSPR station" + (local.total === 1 ? "" : "s") + " found, but none made a path of " + fmtD(opts.minKm) + " " + unit() + " or more. The band is probably not open for long paths right now.";
+  } else if (open.length || poss.length) {
+    const list = (arr) => arr.map((s) => s.name).join(", ");
+    const lead = open.length ? '<span class="pill p-open">OPEN</span> toward ' + list(open) : '<span class="pill p-poss">POSSIBLE</span> toward ' + list(poss);
+    const modes = [];
+    const ssbDirs = res.sectors.filter((s) => s.ssb).map((s) => s.name);
+    const cwDirs = res.sectors.filter((s) => s.cw).map((s) => s.name);
+    modes.push("FT8 workable estimates: " + (open.concat(poss).map((s) => s.name).join(", ") || "none"));
+    if (cwDirs.length) modes.push("CW: " + cwDirs.join(", "));
+    if (ssbDirs.length) modes.push("SSB: " + ssbDirs.join(", "));
+    v.innerHTML = lead + (open.length && poss.length ? " (also possible: " + list(poss) + ")" : "");
+    v2.textContent = modes.join("  |  ") + "  (" + res.paths.length + " path records from " + res.usedSpots + " spots)";
+  } else {
+    v.innerHTML = '<span class="pill p-marg">MARGINAL</span> Signals exist, but your estimated link is too weak for FT8.';
+    v2.textContent = "Paths are open, but the attic antenna and power estimate fall below the FT8 threshold in every direction. More power or a better antenna would change that.";
+  }
+
+  drawCompass(res.sectors, opts);
+
+  $("sectors").innerHTML = "<tr><th>Dir</th><th>Rating</th><th class=num>Hear them</th><th class=num>They hear you</th><th class=num>Best est. SNR</th><th class=num>Farthest best (" + unit() + ")</th></tr>" +
+    res.sectors.map((s) => "<tr><td><b>" + s.name + '</b></td><td><span class="pill p-' + s.rating + '">' + LABELS[s.rating] + "</span></td><td class=num>" + s.hearThem + "</td><td class=num>" + s.hearYou + "</td><td class=num>" + (s.stations.size ? Math.round(s.bestEst) + " dB" : "–") + "</td><td class=num>" + (s.stations.size ? fmtD(s.bestDist) : "–") + "</td></tr>").join("");
+
+  const top = res.paths.slice(0, 15);
+  $("paths").innerHTML = top.length
+    ? "<tr><th>Far station</th><th>Direction</th><th class=num>Dist (" + unit() + ")</th><th>Bearing</th><th class=num>Spot SNR</th><th class=num>Est. at your station</th><th>Age</th></tr>" +
+      top.map((p) => "<tr><td>" + esc(p.call) + "</td><td>" + (p.dir === "in" ? "You hear them" : "They hear you") + "</td><td class=num>" + fmtD(p.dist) + "</td><td>" + SECTORS[p.sector] + " " + Math.round(p.brg) + "°</td><td class=num>" + p.spotSnr + " dB</td><td class=num>" + Math.round(p.est) + " dB " + (p.est >= THR.ssb ? "(SSB)" : p.est >= THR.cw ? "(CW)" : p.est >= THR.ft8 ? "(FT8)" : "") + "</td><td>" + ago(p.t) + "</td></tr>").join("")
+    : "<tr><td class=small>No paths found.</td></tr>";
+}
+
+let busy = false;
+async function run() {
+  if (busy) return;
+  const me = gridToLatLon($("grid").value);
+  if (!me) { notice("Enter a valid grid square such as EN34 or EN34ab.", true); return; }
+  const opts = {
+    radius: Math.max(50, toKm(+$("radius").value || (unit() === "mi" ? 250 : 400))), minKm: Math.max(0, toKm(+$("minkm").value || 0)),
+    pwr: Math.max(1, +$("pwr").value || 100), farPwr: Math.max(1, +$("farpwr").value || 100), gain: +$("ant").value,
+    pattern: $("ant").selectedOptions[0].dataset.pattern === "1", heading: +$("heading").value,
+  };
+  saveSettings(); busy = true; $("go").disabled = true; notice("Loading live data…");
+  try {
+    const solar = await loadSolar(me);
+    const q = buildQuery(me, opts.radius, opts.minKm, $("win").value);
+    const base = "https://db1.wspr.live/?query=";
+    const [j, jl] = await Promise.all([
+      getJSON(base + encodeURIComponent(q)),
+      getJSON(base + encodeURIComponent(buildLocalQuery(me, opts.radius, $("win").value))),
+    ]);
+    const rows = j.data || [];
+    const res = analyze(rows, me, opts);
+    const local = summarizeLocal(jl.data || [], me, opts.radius);
+    render(res, solar, opts, local);
+    $("stamp").textContent = "Updated " + new Date().toLocaleTimeString() + " (" + rows.length + " spots fetched" + (rows.length >= 20000 ? ", truncated" : "") + ")";
+    notice(solar.errs.length ? "Some solar data was unavailable: " + solar.errs.join("; ") : "", false);
+  } catch (e) {
+    notice("Could not load live data: " + e.message + ". Check your internet connection and try again.", true);
+  } finally { busy = false; $("go").disabled = false; }
+}
+
+let timer = null;
+function syncAuto() { clearInterval(timer); if ($("auto").checked) timer = setInterval(run, 300000); saveSettings(); }
+loadSettings();
+const qp = new URLSearchParams(location.search);   // optional: ?grid=EN34&pwr=100 (bookmarkable)
+KEYS.forEach((k) => { if (qp.has(k)) $(k).value = qp.get(k); });
+let prevUnit = unit();
+function updateUnitLabels() {
+  const u = unit(), mi = u === "mi";
+  $("lblRadius").textContent = "Local area radius (" + u + ")";
+  $("lblMin").textContent = "Ignore paths shorter than (" + u + ")";
+  $("radius").step = mi ? 25 : 50; $("radius").min = mi ? 25 : 50; $("radius").max = mi ? 1500 : 2500;
+  $("minkm").step = mi ? 25 : 50; $("minkm").max = mi ? 2000 : 3200;
+}
+updateUnitLabels();
+$("units").addEventListener("change", () => {
+  const to = unit();
+  if (to !== prevUnit) {                          // convert the two distance fields to the new unit
+    const f = to === "km" ? KM_PER_MI : 1 / KM_PER_MI;
+    ["radius", "minkm"].forEach((id) => { const v = +$(id).value; if (v) $(id).value = Math.round((v * f) / 5) * 5; });
+    prevUnit = to;
+  }
+  updateUnitLabels(); saveSettings();
+});
+$("go").addEventListener("click", run);
+$("auto").addEventListener("change", syncAuto);
+KEYS.forEach((k) => $(k).addEventListener("change", saveSettings));
+$("grid").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+syncAuto();
+if (gridToLatLon($("grid").value)) run();
+</script>
+</body>
+</html>
