@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#2563eb">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="10 m Predictor">
-<title>10 m Open-Now Predictor (attic antenna)</title>
+<meta name="apple-mobile-web-app-title" content="HF Predictor">
+<title>HF Open-Now Predictor (10/20/40 m)</title>
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --ink:#1f2937; --mute:#6b7280; --line:#e5e7eb;
           --open:#16a34a; --poss:#84cc16; --marg:#f59e0b; --none:#d1d5db; --accent:#2563eb; }
@@ -74,14 +74,15 @@
 </head>
 <body>
 <header>
-  <h1>10 m &ldquo;Is it open now?&rdquo; Predictor</h1>
-  <div class="sub">Live solar data from NOAA SWPC plus recent 28 MHz WSPR spots from wspr.live, adjusted for your power and antenna.</div>
+  <h1 id="ttl">10 m &ldquo;Is it open now?&rdquo; Predictor</h1>
+  <div class="sub" id="subttl">Live solar data from NOAA SWPC plus recent 28 MHz WSPR spots from wspr.live, adjusted for your power and antenna.</div>
 </header>
 <main>
 
 <section class="card">
   <h2>Your station</h2>
   <div class="controls">
+    <div><label for="band">Band</label><select id="band"><option value="10" selected>10 m (28 MHz)</option><option value="20">20 m (14 MHz)</option><option value="40">40 m (7 MHz)</option></select></div>
     <div><label for="grid">Grid square (4 or 6 chars)</label><input id="grid" placeholder="e.g. EN34" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
     <div><label for="radius" id="lblRadius">Local area radius (mi)</label><input id="radius" type="number" min="25" max="1500" step="25" value="250"></div>
     <div><label for="minkm" id="lblMin">Ignore paths shorter than (mi)</label><input id="minkm" type="number" min="0" max="2000" step="25" value="300"></div>
@@ -128,7 +129,7 @@
 <section class="two">
   <div class="card">
     <h2>Direction map</h2>
-    <svg id="compass" viewBox="-170 -170 340 340" width="100%" role="img" aria-label="Compass of 10 m openings"></svg>
+    <svg id="compass" viewBox="-170 -170 340 340" width="100%" role="img" aria-label="Compass of band openings"></svg>
     <div class="small" style="margin-top:6px">
       <span class="pill p-open">Open</span> <span class="pill p-poss">Possible</span>
       <span class="pill p-marg">Marginal</span> <span class="pill p-none">No data</span> <span class="small">&middot;&middot;&middot; dotted line = dipole wire</span>
@@ -148,14 +149,15 @@
 <section class="card">
   <h2>How to read this</h2>
   <ul class="notes">
-    <li>Spots come from WSPR beacons on 28.126 MHz. Each spot gives the signal-to-noise ratio (SNR, in a 2500 Hz reference bandwidth) seen on a real path today.</li>
+    <li>Spots come from WSPR beacons on <span id="noteFreq">28.126</span> MHz. Each spot gives the signal-to-noise ratio (SNR, in a 2500 Hz reference bandwidth) seen on a real path today.</li>
     <li>&ldquo;Hear them&rdquo; = a far station was heard by a WSPR receiver near you. &ldquo;They hear you&rdquo; = a WSPR transmitter near you was heard far away. Either shows the path is open.</li>
     <li>The tool shifts each spot's SNR for your power and antenna: spot SNR + power difference + (your antenna gain &minus; an assumed 0 dBi WSPR station). It is an estimate, not a guarantee.</li>
     <li>A horizontal dipole is strongest broadside (at right angles to the wire) and weakest off its ends. The estimate applies this pattern (assuming a 15&deg; takeoff angle, with a &minus;15 dB floor for attic scattering). Beams and verticals are not pattern-modeled.</li>
     <li>Workable thresholds (estimated SNR): FT8 &ge; &minus;18 dB, CW &ge; &minus;8 dB, SSB &ge; +5 dB. Attic noise is usually higher than an outdoor site, so SSB especially may be optimistic.</li>
-    <li>The &ldquo;Local WSPR stations&rdquo; card counts distinct 28 MHz WSPR stations inside your radius during the window. Listening stations drive &ldquo;hear them&rdquo;, transmitting ones drive &ldquo;they hear you&rdquo;. Few stations means thin data, so widen the radius or window.</li>
+    <li>The &ldquo;Local WSPR stations&rdquo; card counts distinct WSPR stations on the selected band inside your radius during the window. Listening stations drive &ldquo;hear them&rdquo;, transmitting ones drive &ldquo;they hear you&rdquo;. Few stations means thin data, so widen the radius or window.</li>
     <li><b>No data does not mean closed.</b> It can mean no WSPR stations are running near you. Widen the radius or lengthen the window.</li>
-    <li>Sporadic-E openings can appear and vanish within minutes; re-check often.</li>
+    <li>Conditions change quickly (sporadic-E on 10 m can appear and vanish within minutes); re-check often.</li>
+    <li id="noteBand"></li>
     <li>Privacy: only a rough lat/lon bounding box around your grid is sent to wspr.live, and your settings are saved only in this browser.</li>
   </ul>
 </section>
@@ -199,27 +201,27 @@ function dipolePatternDb(brg, heading, elDeg = 15, floorDb = -15) {
   return Math.max(floorDb, 20 * Math.log10(Math.max(f, 1e-6)));
 }
 
-function buildQuery(me, radiusKm, minKm, winMin) {
+function buildQuery(me, radiusKm, minKm, winMin, band = 28) {
   const dLat = radiusKm / 111;
   const dLon = radiusKm / (111 * Math.max(0.2, Math.cos(me.lat * DEG)));
   const a = (me.lat - dLat).toFixed(3), b = (me.lat + dLat).toFixed(3);
   const c = (me.lon - dLon).toFixed(3), d = (me.lon + dLon).toFixed(3);
   return "SELECT time, tx_sign, tx_lat, tx_lon, rx_sign, rx_lat, rx_lon, distance, snr, power " +
-    "FROM wspr.rx WHERE band=28 AND time > now() - INTERVAL " + (parseInt(winMin, 10) || 60) + " MINUTE " +
+    "FROM wspr.rx WHERE band=" + (parseInt(band, 10) || 28) + " AND time > now() - INTERVAL " + (parseInt(winMin, 10) || 60) + " MINUTE " +
     "AND ((tx_lat BETWEEN " + a + " AND " + b + " AND tx_lon BETWEEN " + c + " AND " + d + ") " +
     "OR (rx_lat BETWEEN " + a + " AND " + b + " AND rx_lon BETWEEN " + c + " AND " + d + ")) " +
     "AND distance >= " + (parseInt(minKm, 10) || 0) + " ORDER BY time DESC LIMIT 20000 FORMAT JSONCompact";
 }
 
-// Distinct 28 MHz WSPR stations active near you (any path length), for the coverage readout.
-function buildLocalQuery(me, radiusKm, winMin) {
+// Distinct WSPR stations on the chosen band active near you (any path length), for the coverage readout.
+function buildLocalQuery(me, radiusKm, winMin, band = 28) {
   const dLat = radiusKm / 111;
   const dLon = radiusKm / (111 * Math.max(0.2, Math.cos(me.lat * DEG)));
   const a = (me.lat - dLat).toFixed(3), b = (me.lat + dLat).toFixed(3);
   const c = (me.lon - dLon).toFixed(3), d = (me.lon + dLon).toFixed(3);
   const w = (parseInt(winMin, 10) || 60);
   const part = (role, sign, lat, lon) => "SELECT '" + role + "' AS r, " + sign + " AS s, any(" + lat + ") AS la, any(" + lon + ") AS lo " +
-    "FROM wspr.rx WHERE band=28 AND time > now() - INTERVAL " + w + " MINUTE AND " + lat + " BETWEEN " + a + " AND " + b +
+    "FROM wspr.rx WHERE band=" + (parseInt(band, 10) || 28) + " AND time > now() - INTERVAL " + w + " MINUTE AND " + lat + " BETWEEN " + a + " AND " + b +
     " AND " + lon + " BETWEEN " + c + " AND " + d + " GROUP BY " + sign;
   return part("t", "tx_sign", "tx_lat", "tx_lon") + " UNION ALL " + part("r", "rx_sign", "rx_lat", "rx_lon") + " FORMAT JSONCompact";
 }
@@ -258,7 +260,7 @@ function analyze(rows, me, opts) {
     if (dist < opts.minKm) continue;
     used++;
     const brg = bearing(me, far);
-    const pat = opts.pattern ? dipolePatternDb(brg, opts.heading) : 0;
+    const pat = opts.pattern ? dipolePatternDb(brg, opts.heading, opts.elev || 15) : 0;
     const est = (dir === "out"
       ? snr + (myPwr - pwr) + gain
       : snr + (farPwr - pwr) + gain) + pat;
@@ -305,10 +307,28 @@ function fluxRating(f) { return f >= 150 ? ["Excellent", "p-open"] : f >= 120 ? 
 function kpRating(k) { return k >= 5 ? ["Storm: HF degraded", "p-marg"] : k >= 4 ? ["Unsettled", "p-poss"] : ["Quiet", "p-open"]; }
 // ===END CORE===
 
+// Per-band settings: wspr.live band code, WSPR frequency, assumed takeoff angle for the dipole pattern,
+// and how solar flux / daylight are described (10 m lives on flux and daylight, 40 m is largely the reverse).
+const BANDS = {
+  "10": { name: "10 m", code: 28, mhz: "28.126", elev: 15,
+    flux: (f) => { const r = fluxRating(f); return [r[0] + " for 10 m", r[1]]; },
+    sun: (e) => (e <= -6 ? " (10 m usually closed)" : ""),
+    note: "10 m depends on high solar flux and daylight; openings are often short and patchy." },
+  "20": { name: "20 m", code: 14, mhz: "14.097", elev: 20,
+    flux: (f) => f >= 100 ? ["Good for 20 m", "p-open"] : f >= 70 ? ["Fair for 20 m", "p-poss"] : ["Weak for 20 m", "p-marg"],
+    sun: (e) => (e <= -6 ? " (20 m often fades after dark)" : ""),
+    note: "20 m is the all-round DX band: open most of the day, often into the evening, and less dependent on flux than 10 m." },
+  "40": { name: "40 m", code: 7, mhz: "7.040", elev: 30,
+    flux: () => ["Little effect on 40 m", "p-none"],
+    sun: (e) => (e > 5 ? " (40 m is mostly short-range by day)" : e <= -6 ? " (40 m night DX is best)" : ""),
+    note: "40 m is mainly a night band for DX; by day it carries short and medium paths only. A low attic dipole radiates at a high angle on 40 m and atmospheric/man-made noise is higher, so expect weaker results than the other bands. The antenna presets are rough 10 m figures." },
+};
+
 const $ = (id) => document.getElementById(id);
-const KEYS = ["grid", "radius", "minkm", "win", "pwr", "ant", "farpwr", "heading", "units"];
+const KEYS = ["band", "grid", "radius", "minkm", "win", "pwr", "ant", "farpwr", "heading", "units"];
 const KM_PER_MI = 1.609344;                       // all internal math is in km; units only affect input and display
 const unit = () => $("units").value;
+const band = () => BANDS[$("band").value] || BANDS["10"];
 const toKm = (v) => (unit() === "mi" ? v * KM_PER_MI : v);
 const fmtD = (km) => Math.round(unit() === "mi" ? km / KM_PER_MI : km);
 const COLORS = { open: "#16a34a", poss: "#84cc16", marg: "#f59e0b", none: "#e5e7eb" };
@@ -344,12 +364,12 @@ async function loadSolar(me) {
   try { const j = await getJSON("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"); const last = j[j.length - 1]; kp = Number(Array.isArray(last) ? last[1] : last.Kp); } catch (e) { errs.push("Kp: " + e.message); }
   const elev = solarElevation(me, new Date());
   const cards = [];
-  if (flux !== null && !isNaN(flux)) { const [t, c] = fluxRating(flux); cards.push(["Solar flux (F10.7)", flux, '<span class="pill ' + c + '">' + t + " for 10 m</span>"]); }
+  if (flux !== null && !isNaN(flux)) { const [t, c] = band().flux(flux); cards.push(["Solar flux (F10.7)", flux, '<span class="pill ' + c + '">' + t + "</span>"]); }
   else cards.push(["Solar flux (F10.7)", "n/a", "unavailable"]);
   if (kp !== null && !isNaN(kp)) { const [t, c] = kpRating(kp); cards.push(["Planetary Kp", kp.toFixed(1), '<span class="pill ' + c + '">' + t + "</span>"]); }
   else cards.push(["Planetary Kp", "n/a", "unavailable"]);
   const day = elev > 5 ? "Daylight" : elev > -6 ? "Twilight" : "Night";
-  cards.push(["Sun at your location", elev.toFixed(0) + "°", day + (elev <= -6 ? " (10 m usually closed)" : "")]);
+  cards.push(["Sun at your location", elev.toFixed(0) + "°", day + band().sun(elev)]);
   box.innerHTML = cards.map((c) => '<div class="stat"><div class="k">' + c[0] + '</div><div class="v">' + c[1] + '</div><div class="n">' + c[2] + "</div></div>").join("");
   return { flux, kp, elev, errs };
 }
@@ -384,13 +404,13 @@ function render(res, solar, opts, local) {
   const v = $("verdict"), v2 = $("verdict2");
   const [covText, covCls] = coverageRating(local);
   $("solar").insertAdjacentHTML("beforeend",
-    '<div class="stat"><div class="k">Local WSPR stations on 10 m (within ' + fmtD(opts.radius) + ' ' + unit() + ')</div><div class="v">' + local.total +
+    '<div class="stat"><div class="k">Local WSPR stations on ' + band().name + ' (within ' + fmtD(opts.radius) + ' ' + unit() + ')</div><div class="v">' + local.total +
     '</div><div class="n">' + local.rx + " listening, " + local.tx + " transmitting &middot; " +
     '<span class="pill ' + covCls + '">' + covText + "</span></div></div>");
   if (res.usedSpots === 0) {
-    v.innerHTML = '<span class="pill p-none">No data</span> No usable 10 m WSPR paths to or from your area in this window.';
+    v.innerHTML = '<span class="pill p-none">No data</span> No usable ' + band().name + ' WSPR paths to or from your area in this window.';
     v2.textContent = local.total === 0
-      ? "No WSPR stations within " + fmtD(opts.radius) + " " + unit() + " reported on 28 MHz. Widen the radius or window; this does not mean the band is closed."
+      ? "No WSPR stations within " + fmtD(opts.radius) + " " + unit() + " reported on " + band().name + ". Widen the radius or window; this does not mean the band is closed."
       : local.total + " local WSPR station" + (local.total === 1 ? "" : "s") + " found, but none made a path of " + fmtD(opts.minKm) + " " + unit() + " or more. The band is probably not open for long paths right now.";
   } else if (open.length || poss.length) {
     const list = (arr) => arr.map((s) => s.name).join(", ");
@@ -428,16 +448,16 @@ async function run() {
   const opts = {
     radius: Math.max(50, toKm(+$("radius").value || (unit() === "mi" ? 250 : 400))), minKm: Math.max(0, toKm(+$("minkm").value || 0)),
     pwr: Math.max(1, +$("pwr").value || 100), farPwr: Math.max(1, +$("farpwr").value || 100), gain: +$("ant").value,
-    pattern: $("ant").selectedOptions[0].dataset.pattern === "1", heading: +$("heading").value,
+    pattern: $("ant").selectedOptions[0].dataset.pattern === "1", heading: +$("heading").value, elev: band().elev,
   };
   saveSettings(); busy = true; $("go").disabled = true; notice("Loading live data…");
   try {
     const solar = await loadSolar(me);
-    const q = buildQuery(me, opts.radius, opts.minKm, $("win").value);
+    const q = buildQuery(me, opts.radius, opts.minKm, $("win").value, band().code);
     const base = "https://db1.wspr.live/?query=";
     const [j, jl] = await Promise.all([
       getJSON(base + encodeURIComponent(q)),
-      getJSON(base + encodeURIComponent(buildLocalQuery(me, opts.radius, $("win").value))),
+      getJSON(base + encodeURIComponent(buildLocalQuery(me, opts.radius, $("win").value, band().code))),
     ]);
     const rows = j.data || [];
     const res = analyze(rows, me, opts);
@@ -450,11 +470,21 @@ async function run() {
   } finally { busy = false; $("go").disabled = false; }
 }
 
+function applyBand() {
+  const B = band();
+  $("ttl").innerHTML = B.name + " &ldquo;Is it open now?&rdquo; Predictor";
+  $("subttl").textContent = "Live solar data from NOAA SWPC plus recent " + B.mhz.split(".")[0] + " MHz WSPR spots from wspr.live, adjusted for your power and antenna.";
+  $("go").textContent = "Check " + B.name + " now";
+  $("noteFreq").textContent = B.mhz;
+  $("noteBand").textContent = B.note;
+  document.title = B.name + " Open-Now Predictor";
+}
 let timer = null;
 function syncAuto() { clearInterval(timer); if ($("auto").checked) timer = setInterval(run, 300000); saveSettings(); }
 loadSettings();
 const qp = new URLSearchParams(location.search);   // optional: ?grid=EN34&pwr=100 (bookmarkable)
 KEYS.forEach((k) => { if (qp.has(k)) $(k).value = qp.get(k); });
+applyBand();
 let prevUnit = unit();
 function updateUnitLabels() {
   const u = unit(), mi = u === "mi";
@@ -476,6 +506,7 @@ $("units").addEventListener("change", () => {
 $("go").addEventListener("click", run);
 $("auto").addEventListener("change", syncAuto);
 KEYS.forEach((k) => $(k).addEventListener("change", saveSettings));
+$("band").addEventListener("change", () => { applyBand(); if (gridToLatLon($("grid").value)) run(); });
 $("grid").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
 syncAuto();
 if (gridToLatLon($("grid").value)) run();
