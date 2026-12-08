@@ -242,6 +242,81 @@ function coverageRating(local) {
   return ["No local stations", "p-none"];
 }
 
+// ---- Callsign -> country (ITU prefix blocks, longest match wins; approximate, DXCC entities lumped where rare) ----
+const PREFIX_TABLE = [
+  "AA-AL=USA;K=USA;N=USA;W=USA;AH=Hawaii;KH=Hawaii;NH=Hawaii;WH=Hawaii;AL=Alaska;KL=Alaska;NL=Alaska;WL=Alaska",
+  "KH2=Guam;KH0=N. Mariana Is;KH8=American Samoa;KH9=Wake Is;KP4=Puerto Rico;NP4=Puerto Rico;WP4=Puerto Rico;KP2=US Virgin Is;KP3=Puerto Rico",
+  "A2=Botswana;A3=Tonga;A4=Oman;A5=Bhutan;A6=UAE;A7=Qatar;A9=Bahrain;AM-AO=Spain;AP=Pakistan;AT-AW=India;AX=Australia;AY-AZ=Argentina",
+  "B=China;BV-BX=Taiwan",
+  "C2=Nauru;C3=Andorra;C5=Gambia;C6=Bahamas;C9=Mozambique;CA-CE=Chile;CF-CK=Canada;CL-CM=Cuba;CN=Morocco;CO=Cuba;CP=Bolivia;CQ-CU=Portugal;CV-CX=Uruguay;CY-CZ=Canada",
+  "D2=Angola;D4=Cape Verde;D6=Comoros;DA-DR=Germany;DS-DT=South Korea;DU-DZ=Philippines",
+  "E3=Eritrea;E4=Palestine;E5=Cook Is;E6=Niue;E7=Bosnia;EA-EH=Spain;EI-EJ=Ireland;EK=Armenia;EL=Liberia;EM-EO=Ukraine;EP-EQ=Iran;ER=Moldova;ES=Estonia;ET=Ethiopia;EU-EW=Belarus;EX=Kyrgyzstan;EY=Tajikistan;EZ=Turkmenistan",
+  "F=France;TK=France;HW-HY=France;G=UK;M=UK;GD=Isle of Man;MD=Isle of Man;GJ=Jersey;MJ=Jersey;GU=Guernsey;MU=Guernsey",
+  "H2=Cyprus;H4=Solomon Is;HA=Hungary;HG=Hungary;HB=Switzerland;HE=Switzerland;HB0=Liechtenstein;HC-HD=Ecuador;HF=Poland;HH=Haiti;HI=Dominican Rep;HJ-HK=Colombia;HL=South Korea;HM=North Korea;HN=Iraq;HO-HP=Panama;HQ-HR=Honduras;HS=Thailand;HT=Nicaragua;HU=El Salvador;HV=Vatican;HZ=Saudi Arabia",
+  "I=Italy;J2=Djibouti;J3=Grenada;J5=Guinea-Bissau;J6=St Lucia;J7=Dominica;J8=St Vincent;JA-JS=Japan;JT-JV=Mongolia;JW=Svalbard;JX=Jan Mayen;JY=Jordan",
+  "LA-LN=Norway;LO-LW=Argentina;LX=Luxembourg;LY=Lithuania;LZ=Bulgaria",
+  "OA-OC=Peru;OD=Lebanon;OE=Austria;OF-OJ=Finland;OK-OL=Czech Rep;OM=Slovakia;ON-OT=Belgium;OU-OZ=Denmark",
+  "P2=Papua New Guinea;P3=Cyprus;P4=Aruba;P5=North Korea;PA-PI=Netherlands;PJ=Curacao;PK-PO=Indonesia;PP-PY=Brazil;PZ=Suriname",
+  "R=Russia;U=Russia;UJ-UM=Uzbekistan;UN-UQ=Kazakhstan;UR-UZ=Ukraine",
+  "S2=Bangladesh;S5=Slovenia;S7=Seychelles;S9=Sao Tome;SA-SM=Sweden;SN-SR=Poland;SS=Egypt;ST=Sudan;SU=Egypt;SV-SZ=Greece",
+  "T2=Tuvalu;T7=San Marino;T8=Palau;TA-TC=Turkey;TF=Iceland;TG=Guatemala;TI=Costa Rica;TJ=Cameroon;TL=Central African Rep;TN=Congo;TR=Gabon;TT=Chad;TU=Ivory Coast;TY=Benin;TZ=Mali",
+  "V2=Antigua;V3=Belize;V4=St Kitts;V5=Namibia;V6=Micronesia;V7=Marshall Is;V8=Brunei;VA-VG=Canada;VH-VN=Australia;VO=Canada;VP-VQ=UK territories;VR=Hong Kong;VS=Hong Kong;VT-VW=India;VX-VY=Canada;VZ=Australia",
+  "XA-XI=Mexico;XJ-XO=Canada;XP=Greenland;XQ-XR=Chile;XT=Burkina Faso;XU=Cambodia;XV=Vietnam;XW=Laos;XX=Macao;XY-XZ=Myanmar",
+  "Y2-Y9=Germany;YA=Afghanistan;YB-YH=Indonesia;YI=Iraq;YJ=Vanuatu;YK=Syria;YL=Latvia;YN=Nicaragua;YO-YR=Romania;YS=El Salvador;YT-YU=Serbia;YV=Venezuela",
+  "Z2=Zimbabwe;Z3=North Macedonia;ZA=Albania;ZB-ZJ=UK territories;ZK-ZM=New Zealand;ZP=Paraguay;ZR-ZU=South Africa;ZB2=Gibraltar",
+  "2=UK;3A=Monaco;3B=Mauritius;3C=Equatorial Guinea;3D2=Fiji;3DA=Eswatini;3E-3F=Panama;3G=Chile;3H-3U=China;3V=Tunisia;3W=Vietnam;3X=Guinea;3Y=Bouvet;3Z=Poland",
+  "4A-4C=Mexico;4D-4I=Philippines;4J-4K=Azerbaijan;4L=Georgia;4M=Venezuela;4O=Montenegro;4P-4S=Sri Lanka;4T=Peru;4V=Haiti;4W=Timor-Leste;4X-4Z=Israel",
+  "5A=Libya;5B=Cyprus;5C-5G=Morocco;5H-5I=Tanzania;5J-5K=Colombia;5L-5M=Liberia;5N-5O=Nigeria;5P-5Q=Denmark;5R-5S=Madagascar;5T=Mauritania;5U=Niger;5V=Togo;5W=Samoa;5X=Uganda;5Y-5Z=Kenya",
+  "6A-6B=Egypt;6C=Syria;6D-6J=Mexico;6K-6N=South Korea;6O=Somalia;6P-6S=Pakistan;6T-6U=Sudan;6V-6W=Senegal;6Y=Jamaica",
+  "7A-7I=Indonesia;7J-7N=Japan;7O=Yemen;7P=Lesotho;7Q=Malawi;7R=Algeria;7T-7Y=Algeria;7Z=Saudi Arabia",
+  "8A-8I=Indonesia;8J-8N=Japan;8P=Barbados;8Q=Maldives;8R=Guyana;8S=Sweden;8T-8Y=India;8Z=Saudi Arabia",
+  "9A=Croatia;9G=Ghana;9H=Malta;9J=Zambia;9K=Kuwait;9L=Sierra Leone;9M=Malaysia;9N=Nepal;9Q-9T=DR Congo;9U=Burundi;9V=Singapore;9W=Malaysia;9X=Rwanda;9Y-9Z=Trinidad & Tobago"
+];
+const PREFIX_MAP = (() => {
+  const m = new Map();
+  for (const line of PREFIX_TABLE) for (const ent of line.split(";")) {
+    const [rng, name] = ent.split("=");
+    const [a, b] = rng.split("-");
+    if (!b) { m.set(a, name); continue; }
+    if (a.length === 1) { for (let c = a.charCodeAt(0); c <= b.charCodeAt(0); c++) m.set(String.fromCharCode(c), name); continue; }
+    for (let c = a.charCodeAt(1); c <= b.charCodeAt(1); c++) m.set(a[0] + String.fromCharCode(c), name);
+  }
+  return m;
+})();
+const US_REGIONS = {
+  0: "Central (CO IA KS MN MO NE ND SD)", 1: "New England (CT MA ME NH RI VT)", 2: "NY / NJ", 3: "Mid-Atlantic (PA DE MD DC)",
+  4: "Southeast (FL GA AL TN NC SC KY VA)", 5: "South Central (TX OK LA AR MS NM)",
+  6: "California", 7: "Northwest/Mountain (WA OR ID MT WY NV UT AZ)", 8: "MI OH WV", 9: "Great Lakes (IL IN WI)"
+};
+// -> { country, region|null } or null if unrecognised. Handles /P, /M, a /digit area override, and DL/W1AW-style prefixes.
+function countryOf(sign) {
+  let s = String(sign || "").toUpperCase().trim();
+  if (!s) return null;
+  const parts = s.split("/").filter(Boolean);
+  let areaOverride = null;
+  const cand = parts.filter((p) => {
+    if (/^\d$/.test(p)) { areaOverride = p; return false; }
+    return !["P", "M", "MM", "AM", "QRP", "A", "B", "LH", "R", "T"].includes(p);
+  });
+  const call = cand.length === 0 ? parts[0] : cand.length === 1 ? cand[0]
+    : (cand[1].length < cand[0].length ? cand[1] : cand[0]);
+  let name = null;
+  for (let n = Math.min(4, call.length); n >= 1 && !name; n--) name = PREFIX_MAP.get(call.slice(0, n)) || null;
+  if (!name) return null;
+  let region = null;
+  if (name === "USA") {
+    const m = /^[AKNW][A-Z]?(\d)/.exec(call);
+    const d = areaOverride !== null ? areaOverride : (m ? m[1] : null);
+    if (d !== null && US_REGIONS[d]) region = d + " " + US_REGIONS[d];
+  }
+  return { country: name, region };
+}
+function countryLabel(sign) {
+  const c = countryOf(sign);
+  if (!c) return "?";
+  return c.region ? c.country + " – " + c.region : c.country;
+}
+
 // rows: [time, tx_sign, tx_lat, tx_lon, rx_sign, rx_lat, rx_lon, distance, snr, power]
 function analyze(rows, me, opts) {
   const myPwr = dbm(opts.pwr), farPwr = dbm(opts.farPwr), gain = opts.gain;
@@ -271,10 +346,12 @@ function analyze(rows, me, opts) {
                       t: new Date(String(time).replace(" ", "T") + "Z") });
     }
   }
-  const sectors = SECTORS.map((name) => ({ name, hearThem: 0, hearYou: 0, stations: new Set(), good: new Set(), bestEst: -999, bestDist: 0, ssb: false, cw: false }));
+  const sectors = SECTORS.map((name) => ({ name, hearThem: 0, hearYou: 0, stations: new Set(), countries: new Set(), good: new Set(), bestEst: -999, bestDist: 0, ssb: false, cw: false }));
   for (const rec of best.values()) {
     const s = sectors[rec.sector];
     s.stations.add(rec.call);
+    const cc = countryOf(rec.call);
+    if (cc) s.countries.add(cc.country);
     if (rec.dir === "in") s.hearThem++; else s.hearYou++;
     if (rec.est >= THR.ft8) s.good.add(rec.call);
     if (rec.est >= THR.cw) s.cw = true;
@@ -430,13 +507,13 @@ function render(res, solar, opts, local) {
 
   drawCompass(res.sectors, opts);
 
-  $("sectors").innerHTML = "<tr><th>Dir</th><th>Rating</th><th class=num>Hear them</th><th class=num>They hear you</th><th class=num>Best est. SNR</th><th class=num>Farthest best (" + unit() + ")</th></tr>" +
-    res.sectors.map((s) => "<tr><td><b>" + s.name + '</b></td><td><span class="pill p-' + s.rating + '">' + LABELS[s.rating] + "</span></td><td class=num>" + s.hearThem + "</td><td class=num>" + s.hearYou + "</td><td class=num>" + (s.stations.size ? Math.round(s.bestEst) + " dB" : "–") + "</td><td class=num>" + (s.stations.size ? fmtD(s.bestDist) : "–") + "</td></tr>").join("");
+  $("sectors").innerHTML = "<tr><th>Dir</th><th>Rating</th><th class=num>Hear them</th><th class=num>They hear you</th><th class=num>Best est. SNR</th><th class=num>Farthest best (" + unit() + ")</th><th>Countries heard</th></tr>" +
+    res.sectors.map((s) => "<tr><td><b>" + s.name + '</b></td><td><span class="pill p-' + s.rating + '">' + LABELS[s.rating] + "</span></td><td class=num>" + s.hearThem + "</td><td class=num>" + s.hearYou + "</td><td class=num>" + (s.stations.size ? Math.round(s.bestEst) + " dB" : "–") + "</td><td class=num>" + (s.stations.size ? fmtD(s.bestDist) : "–") + "</td><td class=small>" + (s.countries.size ? esc(Array.from(s.countries).sort().join(", ")) : "–") + "</td></tr>").join("");
 
   const top = res.paths.slice(0, 15);
   $("paths").innerHTML = top.length
-    ? "<tr><th>Far station</th><th>Direction</th><th class=num>Dist (" + unit() + ")</th><th>Bearing</th><th class=num>Spot SNR</th><th class=num>Est. at your station</th><th>Age</th></tr>" +
-      top.map((p) => "<tr><td>" + esc(p.call) + "</td><td>" + (p.dir === "in" ? "You hear them" : "They hear you") + "</td><td class=num>" + fmtD(p.dist) + "</td><td>" + SECTORS[p.sector] + " " + Math.round(p.brg) + "°</td><td class=num>" + p.spotSnr + " dB</td><td class=num>" + Math.round(p.est) + " dB " + (p.est >= THR.ssb ? "(SSB)" : p.est >= THR.cw ? "(CW)" : p.est >= THR.ft8 ? "(FT8)" : "") + "</td><td>" + ago(p.t) + "</td></tr>").join("")
+    ? "<tr><th>Far station</th><th>Country</th><th>Direction</th><th class=num>Dist (" + unit() + ")</th><th>Bearing</th><th class=num>Spot SNR</th><th class=num>Est. at your station</th><th>Age</th></tr>" +
+      top.map((p) => "<tr><td>" + esc(p.call) + "</td><td>" + esc(countryLabel(p.call)) + "</td><td>" + (p.dir === "in" ? "You hear them" : "They hear you") + "</td><td class=num>" + fmtD(p.dist) + "</td><td>" + SECTORS[p.sector] + " " + Math.round(p.brg) + "°</td><td class=num>" + p.spotSnr + " dB</td><td class=num>" + Math.round(p.est) + " dB " + (p.est >= THR.ssb ? "(SSB)" : p.est >= THR.cw ? "(CW)" : p.est >= THR.ft8 ? "(FT8)" : "") + "</td><td>" + ago(p.t) + "</td></tr>").join("")
     : "<tr><td class=small>No paths found.</td></tr>";
 }
 
