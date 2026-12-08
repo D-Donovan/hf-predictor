@@ -4,6 +4,14 @@ A single-page web tool that estimates whether the 10, 20 or 40 meter amateur ban
 from your location right now, adjusted for your power and antenna (built around an attic dipole).
 Works on a phone or desktop browser. No install, no account, no server.
 
+## BuddiPole version
+
+`buddipole.html` is the same tool tuned for a portable BuddiPole horizontal dipole instead of an attic dipole.
+The antenna menu is the mounting (tripod, about 8 ft, +3 dBi; or mast, about 20 ft, +5 dBi), the wire-direction
+control works as before, the end-on null is limited to -25 dB instead of -15 dB, and a rough coil-loading
+loss is applied per band (10 m 0 dB, 20 m -1 dB, 40 m -3 dB). It keeps its own saved settings, so it doesn't
+interfere with the main page. The gain and loss figures are estimates.
+
 ## Use
 
 Open the page, pick a **Band**, enter your Maidenhead grid square (for example `EN34`), and press **Check now**.
